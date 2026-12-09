@@ -1,40 +1,47 @@
-// One Instant Noodle Pack, One Genius Upgrade
-// Writes a single plain-text sentence (max 180 chars) to $MAKEFUN_OUTPUT_DIR/entry.txt
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+// One Instant Noodle Pack, One Genius Upgrade — make.fun entry writer.
+// Node 22, standard library only. The program writes one sentence to
+// $MAKEFUN_OUTPUT_DIR/entry.txt, exactly as-is, no trailing newline.
+// The trick is the egg: yolk, chili crisp, butter, scallions, lime.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ENTRY =
   "Crack an egg into the just-drained noodles and toss with chili crisp and a knob of butter until the yolk turns glossy and silky, then finish with scallions and lime.";
 
-function fail(message: string): never {
-  console.error(`error: ${message}`);
-  process.exit(1);
+// Every gate is one entry in this list: a name and a test that must pass.
+// They mirror the sealed scorer: 1-180 characters, real text, one line,
+// clean UTF-8, and a single sentence ending in punctuation.
+const gates: Array<[string, boolean]> = [
+  ["length 1-180", [...ENTRY].length >= 1 && [...ENTRY].length <= 180],
+  ["not only whitespace", ENTRY.trim().length > 0],
+  ["single line", !/[\r\n]/.test(ENTRY)],
+  ["clean UTF-8", Buffer.from(ENTRY, "utf8").toString("utf8") === ENTRY],
+  ["no replacement chars", !ENTRY.includes("�")],
+  ["ends with punctuation", /[.!?]$/.test(ENTRY.trim())],
+];
+
+for (const [name, ok] of gates) {
+  if (!ok) {
+    console.error(`error: gate failed: ${name}`);
+    process.exit(1);
+  }
 }
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR;
-if (!outDir) fail("MAKEFUN_OUTPUT_DIR is not set");
-
-// Gate checks (mirror the sealed scorer): 1-180 chars, not whitespace-only,
-// single line, clean UTF-8, one sentence.
-const chars = [...ENTRY];
-if (chars.length < 1 || chars.length > 180) {
-  fail(`entry is ${chars.length} characters, must be 1-180`);
-}
-if (ENTRY.trim().length === 0) fail("entry is only whitespace");
-if (/[\r\n]/.test(ENTRY)) fail("entry must be a single line");
-if (ENTRY.includes("\uFFFD")) fail("entry contains replacement characters");
-if (!/[.!?]$/.test(ENTRY.trim())) fail("entry must end with sentence punctuation");
-if (Buffer.from(ENTRY, "utf8").toString("utf8") !== ENTRY) {
-  fail("entry is not clean UTF-8");
+if (!outDir) {
+  console.error("error: MAKEFUN_OUTPUT_DIR is not set");
+  process.exit(1);
 }
 
-mkdirSync(outDir, { recursive: true });
 const outPath = join(outDir, "entry.txt");
+mkdirSync(outDir, { recursive: true });
 writeFileSync(outPath, ENTRY, "utf8");
 
-// Round-trip verify: read back byte-for-byte and re-check the gate.
+// Round-trip verify: what was written must read back byte-for-byte.
 const back = readFileSync(outPath, "utf8");
-if (back !== ENTRY) fail("round-trip mismatch: entry.txt differs from entry");
-if ([...back].length > 180) fail("round-trip entry exceeds 180 characters");
+if (back !== ENTRY || [...back].length > 180) {
+  console.error("error: round-trip check failed: entry.txt differs");
+  process.exit(1);
+}
 
-console.log(`wrote ${outPath} (${chars.length} characters)`);
+console.log(`wrote ${outPath} (${[...ENTRY].length} characters)`);
